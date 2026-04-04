@@ -100,7 +100,7 @@ struct GeneralSettingsView: View {
                     )
                     diagnosticsRow(
                         "Launch at Login",
-                        value: launchAtLoginManager.isEnabled ? "Enabled" : "Disabled"
+                        value: launchAtLoginManager.statusDescription
                     )
                     diagnosticsRow(
                         "Sound Effect",
@@ -114,10 +114,19 @@ struct GeneralSettingsView: View {
                 }
 
                 if let lastError = launchAtLoginManager.lastError {
-                    Text(lastError)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .padding(.horizontal, 2)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(lastError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+
+                        if launchAtLoginManager.requiresApproval {
+                            Button("Open Login Items Settings") {
+                                launchAtLoginManager.openSystemSettings()
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                    .padding(.horizontal, 2)
                 }
             }
             .padding(20)
@@ -184,7 +193,11 @@ struct GeneralSettingsView: View {
 
     private var bundleStatusLabel: String {
         let bundlePath = Bundle.main.bundleURL.path
-        if bundlePath.hasPrefix("/Applications/") {
+        let userApplicationsPath = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Applications", isDirectory: true)
+            .path + "/"
+
+        if bundlePath.hasPrefix("/Applications/") || bundlePath.hasPrefix(userApplicationsPath) {
             return "Installed"
         }
         if Bundle.main.bundleURL.pathExtension == "app" {
@@ -214,9 +227,9 @@ struct AudioSettingsView: View {
                         track: track,
                         index: index,
                         isSelected: index == audioManager.selectedTrackIndex,
-                        isPlaying: audioManager.isPlaying,
+                        isPlaying: audioManager.isPlayingTrack(at: index),
                         onPreview: {
-                            if audioManager.isPlaying {
+                            if audioManager.isPlayingTrack(at: index) {
                                 audioManager.stop()
                             } else {
                                 audioManager.previewTrack(at: index)

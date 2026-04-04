@@ -1,14 +1,16 @@
 import Foundation
+import ServiceManagement
 
 @MainActor
 final class LaunchAtLoginManager: ObservableObject {
     static let shared = LaunchAtLoginManager()
 
     @Published private(set) var isEnabled = false
+    @Published private(set) var requiresApproval = false
+    @Published private(set) var statusDescription = "Unavailable"
     @Published private(set) var lastError: String?
 
-    private let fileManager = FileManager.default
-    private let launchAgentLabel = "com.countdown.app.launcher"
+    private let service = SMAppService.mainApp
 
     private init() {
         refreshStatus()
@@ -19,7 +21,10 @@ final class LaunchAtLoginManager: ObservableObject {
     }
 
     func refreshStatus() {
-        isEnabled = fileManager.fileExists(atPath: launchAgentURL.path)
+        let status = service.status
+        isEnabled = status == .enabled
+        requiresApproval = status == .requiresApproval
+        statusDescription = description(for: status)
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -31,83 +36,56 @@ final class LaunchAtLoginManager: ObservableObject {
 
         do {
             if enabled {
-                try enable()
+                try service.register()
             } else {
-                try disable()
+                try service.unregister()
             }
-            lastError = nil
         } catch {
-            lastError = error.localizedDescription
+            let nsError = error as NSError
+            let message = nsError.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+            lastError = message.isEmpty ? fallbackErrorMessage(for: enabled) : message
         }
 
         refreshStatus()
-    }
 
-    private var launchAgentURL: URL {
-        fileManager.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library", isDirectory: true)
-            .appendingPathComponent("LaunchAgents", isDirectory: true)
-            .appendingPathComponent("\(launchAgentLabel).plist")
-    }
-
-    private func enable() throws {
-        let launchAgentsDirectory = launchAgentURL.deletingLastPathComponent()
-        try fileManager.createDirectory(at: launchAgentsDirectory, withIntermediateDirectories: true)
-
-        let plist: [String: Any] = [
-            "Label": launchAgentLabel,
-            "ProgramArguments": ["/usr/bin/open", Bundle.main.bundleURL.path],
-            "RunAtLoad": true,
-            "KeepAlive": false,
-            "ProcessType": "Interactive"
-        ]
-
-        let plistData = try PropertyListSerialization.data(
-            fromPropertyList: plist,
-            format: .xml,
-            options: 0
-        )
-        try plistData.write(to: launchAgentURL, options: .atomic)
-
-        try runLaunchctl(arguments: ["bootout", launchctlDomain, launchAgentURL.path], allowFailure: true)
-        try runLaunchctl(arguments: ["bootstrap", launchctlDomain, launchAgentURL.path])
-    }
-
-    private func disable() throws {
-        try runLaunchctl(arguments: ["bootout", launchctlDomain, launchAgentURL.path], allowFailure: true)
-
-        if fileManager.fileExists(atPath: launchAgentURL.path) {
-            try fileManager.removeItem(at: launchAgentURL)
+        if enabled, service.status == .requiresApproval {
+            lastError = "Approve Countdown in System Settings > General > Login Items."
+        } else if isEnabled == enabled {
+            lastError = nil
         }
     }
 
-    private var launchctlDomain: String {
-        "gui/\(getuid())"
+    func openSystemSettings() {
+        SMAppService.openSystemSettingsLoginItems()
     }
 
-    private func runLaunchctl(arguments: [String], allowFailure: Bool = false) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        process.arguments = arguments
+    private func description(for status: SMAppService.Status) -> String {
+        switch status {
+        case .enabled:
+            "Enabled"
+        case .requiresApproval:
+            "Needs approval"
+        case .notFound:
+            "App bundle unavailable"
+        case .notRegistered:
+            "Disabled"
+        @unknown default:
+            "Unknown"
+        }
+    }
 
-        let stderrPipe = Pipe()
-        process.standardError = stderrPipe
-        process.standardOutput = Pipe()
-
-        try process.run()
-        process.waitUntilExit()
-
-        guard process.terminationStatus == 0 || allowFailure else {
-            let errorData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-            let errorMessage = String(data: errorData, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            throw NSError(
-                domain: "LaunchAtLoginManager",
-                code: Int(process.terminationStatus),
-                userInfo: [
-                    NSLocalizedDescriptionKey: errorMessage?.isEmpty == false ? errorMessage! : "launchctl failed."
-                ]
-            )
+    private func fallbackErrorMessage(for isEnabling: Bool) -> String {
+        switch service.status {
+        case .requiresApproval:
+            return "Approve Countdown in System Settings > General > Login Items."
+        case .notFound:
+            return "Install Countdown.app before enabling launch at login."
+        case .enabled where !isEnabling:
+            return "macOS still reports Countdown as enabled."
+        default:
+            return isEnabling
+                ? "Couldn't enable launch at login."
+                : "Couldn't disable launch at login."
         }
     }
 }

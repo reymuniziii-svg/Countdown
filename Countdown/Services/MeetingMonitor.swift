@@ -23,6 +23,14 @@ final class MeetingMonitor: ObservableObject {
         get { CountdownPreferences.bool(forKey: CountdownPreferences.countdownEnabled, default: true) }
         set {
             CountdownPreferences.set(newValue, forKey: CountdownPreferences.countdownEnabled)
+            if newValue {
+                checkUpcomingMeetings()
+            } else {
+                if let activeOverlayEvent {
+                    shownEventIDs.remove(activeOverlayEvent.id)
+                }
+                dismiss()
+            }
             objectWillChange.send()
         }
     }
@@ -31,6 +39,7 @@ final class MeetingMonitor: ObservableObject {
         get { CountdownPreferences.bool(forKey: CountdownPreferences.overlayEnabled, default: true) }
         set {
             CountdownPreferences.set(newValue, forKey: CountdownPreferences.overlayEnabled)
+            shouldShowOverlay = newValue && activeOverlayEvent != nil
             objectWillChange.send()
         }
     }

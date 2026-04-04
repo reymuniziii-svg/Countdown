@@ -41,16 +41,18 @@ cd Countdown
 
 The built app bundle will be at `dist/Countdown.app`.
 
-To install it into `/Applications` and create a desktop alias:
+To install it, run:
 
 ```bash
 ./scripts/install-app.sh
 ```
 
-To skip desktop alias creation:
+The installer prefers `/Applications` when writable and otherwise falls back to `~/Applications`.
+
+To also create a desktop alias:
 
 ```bash
-./scripts/install-app.sh --no-alias
+./scripts/install-app.sh --alias
 ```
 
 ### From Source (Xcode)

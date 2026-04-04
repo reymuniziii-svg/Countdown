@@ -231,13 +231,13 @@ struct MenuBarView: View {
 
             // Preview button
             Button {
-                if audioManager.isPlaying {
+                if audioManager.isPlayingTrack(at: index) {
                     audioManager.stop()
                 } else {
                     audioManager.previewTrack(at: index)
                 }
             } label: {
-                Image(systemName: audioManager.isPlaying ? "stop.fill" : "play.fill")
+                Image(systemName: audioManager.isPlayingTrack(at: index) ? "stop.fill" : "play.fill")
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
             }
@@ -278,8 +278,8 @@ struct MenuBarView: View {
             )
             diagnosticRow(
                 label: "Login",
-                value: launchAtLoginManager.isEnabled ? "Enabled" : "Off",
-                color: launchAtLoginManager.isEnabled ? .green : .secondary
+                value: launchAtLoginManager.statusDescription,
+                color: loginStatusColor
             )
         }
     }
@@ -327,7 +327,11 @@ struct MenuBarView: View {
 
     private var appBundleStatus: String {
         let bundlePath = Bundle.main.bundleURL.path
-        if bundlePath.hasPrefix("/Applications/") {
+        let userApplicationsPath = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Applications", isDirectory: true)
+            .path + "/"
+
+        if bundlePath.hasPrefix("/Applications/") || bundlePath.hasPrefix(userApplicationsPath) {
             return "Installed"
         }
         if Bundle.main.bundleURL.pathExtension == "app" {
@@ -345,5 +349,18 @@ struct MenuBarView: View {
         default:
             return .secondary
         }
+    }
+
+    private var loginStatusColor: Color {
+        if launchAtLoginManager.isEnabled {
+            return .green
+        }
+        if launchAtLoginManager.requiresApproval {
+            return .orange
+        }
+        if launchAtLoginManager.statusDescription == "App bundle unavailable" {
+            return .red
+        }
+        return .secondary
     }
 }

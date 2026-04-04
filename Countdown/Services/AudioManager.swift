@@ -8,6 +8,7 @@ final class AudioManager: ObservableObject {
     @Published var tracks: [AudioTrack] = []
     @Published var selectedTrackIndex: Int = 0
     @Published var isPlaying = false
+    @Published private(set) var playingTrackID: UUID?
 
     private var player: AVAudioPlayer?
     private var fadeTimer: Timer?
@@ -142,12 +143,18 @@ final class AudioManager: ObservableObject {
         player?.stop()
         player = nil
         isPlaying = false
+        playingTrackID = nil
     }
 
     func previewTrack(at index: Int) {
         stop()
         guard index < tracks.count else { return }
         playTrack(tracks[index], countdownSecondsRemaining: nil)
+    }
+
+    func isPlayingTrack(at index: Int) -> Bool {
+        guard index < tracks.count else { return false }
+        return isPlaying && playingTrackID == tracks[index].id
     }
 
     private var stopTimer: Timer?
@@ -173,6 +180,7 @@ final class AudioManager: ObservableObject {
             player?.currentTime = playbackStart
             player?.play()
             isPlaying = true
+            playingTrackID = track.id
             startFadeIn()
 
             stopTimer?.invalidate()
