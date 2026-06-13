@@ -7,7 +7,6 @@ struct MeetingEvent: Identifiable, Equatable {
     let startDate: Date
     let endDate: Date
     let calendar: String
-    let calendarColor: String
     let videoLink: URL?
     let isAllDay: Bool
 
@@ -15,16 +14,8 @@ struct MeetingEvent: Identifiable, Equatable {
         startDate.timeIntervalSinceNow
     }
 
-    var secondsUntilStart: Int {
-        Int(ceil(timeUntilStart))
-    }
-
     var minutesUntilStart: Int {
         Int(ceil(timeUntilStart / 60))
-    }
-
-    var isHappeningSoon: Bool {
-        timeUntilStart > 0 && timeUntilStart <= 600
     }
 
     var isInProgress: Bool {
@@ -69,20 +60,18 @@ struct MeetingEvent: Identifiable, Equatable {
         self.startDate = ekEvent.startDate
         self.endDate = ekEvent.endDate
         self.calendar = ekEvent.calendar.title
-        self.calendarColor = ""
         self.videoLink = videoLink
         self.isAllDay = ekEvent.isAllDay
     }
 
     init(id: String, title: String, startDate: Date, endDate: Date,
-         calendar: String, calendarColor: String = "",
+         calendar: String,
          videoLink: URL? = nil, isAllDay: Bool = false) {
         self.id = id
         self.title = title
         self.startDate = startDate
         self.endDate = endDate
         self.calendar = calendar
-        self.calendarColor = calendarColor
         self.videoLink = videoLink
         self.isAllDay = isAllDay
     }

@@ -45,14 +45,14 @@ enum VideoLinkDetector {
         return "Meeting"
     }
 
-    private static func isVideoLink(_ url: URL) -> Bool {
+    static func isVideoLink(_ url: URL) -> Bool {
         let urlString = url.absoluteString
         return patterns.contains { _, regex in
             urlString.range(of: regex, options: .regularExpression) != nil
         }
     }
 
-    private static func findVideoURL(in text: String) -> URL? {
+    static func findVideoURL(in text: String) -> URL? {
         for (_, regex) in patterns {
             guard let range = text.range(of: regex, options: .regularExpression) else { continue }
             var urlString = String(text[range])

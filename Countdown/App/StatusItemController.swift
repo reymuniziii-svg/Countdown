@@ -63,15 +63,6 @@ final class StatusItemController: NSObject {
         }
     }
 
-    func showPopover() {
-        guard let button = statusItem.button else { return }
-        showPopover(relativeTo: button)
-    }
-
-    func openSettingsWindow() {
-        openSettings()
-    }
-
     private func applyTitle(_ title: String, isAlertHighlighted: Bool) {
         guard let button = statusItem.button else { return }
 

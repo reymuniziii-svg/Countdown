@@ -9,6 +9,16 @@ let package = Package(
             name: "Countdown",
             path: "Countdown",
             exclude: ["Info.plist", "Countdown.entitlements"]
+        ),
+        .testTarget(
+            name: "CountdownTests",
+            dependencies: ["Countdown"],
+            path: "Tests/CountdownTests",
+            // swift-testing's _Testing_Foundation cross-import overlay ships
+            // without an importable interface in the Command Line Tools, and we
+            // don't use its APIs — disable overlay auto-loading for tests so
+            // importing Foundation + Testing together compiles.
+            swiftSettings: [.unsafeFlags(["-disable-cross-import-overlays"])]
         )
     ]
 )

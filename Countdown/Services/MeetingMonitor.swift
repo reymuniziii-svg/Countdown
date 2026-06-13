@@ -150,12 +150,39 @@ final class MeetingMonitor: ObservableObject {
         // Clean expired snoozes
         snoozedEvents = snoozedEvents.filter { $0.value > now }
 
-        let leadTime = triggerLeadTime
+        let decision = Self.decideTrigger(
+            now: now,
+            events: calendarService.events,
+            leadTime: triggerLeadTime,
+            shownEventIDs: shownEventIDs,
+            snoozedEvents: snoozedEvents
+        )
 
-        for event in calendarService.events {
+        if case let .trigger(event, secondsRemaining) = decision {
+            triggerCountdown(for: event, secondsRemaining: secondsRemaining, isTest: false)
+        }
+    }
+
+    // MARK: - Trigger Decision (pure, testable)
+
+    enum TriggerDecision: Equatable {
+        case none
+        case trigger(event: MeetingEvent, secondsRemaining: Int)
+    }
+
+    /// Pure decision over current time and known events: whether to start a
+    /// countdown, and with how many seconds remaining. No side effects.
+    nonisolated static func decideTrigger(
+        now: Date,
+        events: [MeetingEvent],
+        leadTime: TimeInterval,
+        shownEventIDs: Set<String>,
+        snoozedEvents: [String: Date]
+    ) -> TriggerDecision {
+        for event in events {
             let timeUntil = event.startDate.timeIntervalSince(now)
 
-            guard !shownEventIDs.contains(event.id) else { continue }
+            if shownEventIDs.contains(event.id) { continue }
 
             if let snoozeUntil = snoozedEvents[event.id], now < snoozeUntil {
                 continue
@@ -163,16 +190,23 @@ final class MeetingMonitor: ObservableObject {
 
             // Trigger when within lead time window
             if timeUntil > 0 && timeUntil <= leadTime {
-                triggerCountdown(for: event, secondsRemaining: Int(ceil(timeUntil)), isTest: false)
-                return
-            }
-
-            // Catch events that just started (within 60s)
-            if timeUntil <= 0 && timeUntil > -60 {
-                triggerCountdown(for: event, secondsRemaining: 0, isTest: false)
-                return
+                return .trigger(event: event, secondsRemaining: Int(ceil(timeUntil)))
             }
         }
+
+        return .none
+    }
+
+    /// Whether the overlay should auto-dismiss once the countdown reaches zero.
+    /// Always true — real meetings must clear themselves, not just the test preview.
+    nonisolated static func shouldAutoDismissAtGO(isTest: Bool) -> Bool {
+        true
+    }
+
+    /// How long the "GO" overlay lingers before auto-dismissing. Real meetings
+    /// keep it up long enough to click Join; the test preview clears quickly.
+    nonisolated static func autoDismissDelay(isTest: Bool) -> TimeInterval {
+        isTest ? 2 : 15
     }
 
     private func triggerCountdown(for event: MeetingEvent, secondsRemaining: Int, isTest: Bool) {
@@ -196,17 +230,18 @@ final class MeetingMonitor: ObservableObject {
                 if self.countdownSeconds > 0 {
                     self.countdownSeconds -= 1
                 }
-                if self.countdownSeconds <= 0, self.activeCountdownIsTest {
-                    self.scheduleTestAutoDismissIfNeeded()
+                if self.countdownSeconds <= 0, Self.shouldAutoDismissAtGO(isTest: self.activeCountdownIsTest) {
+                    self.scheduleAutoDismissIfNeeded()
                 }
             }
         }
     }
 
-    private func scheduleTestAutoDismissIfNeeded() {
+    private func scheduleAutoDismissIfNeeded() {
         guard autoDismissTimer == nil else { return }
 
-        autoDismissTimer = Timer.scheduledOnMainRunLoop(interval: 2, repeats: false) { [weak self] _ in
+        let delay = Self.autoDismissDelay(isTest: activeCountdownIsTest)
+        autoDismissTimer = Timer.scheduledOnMainRunLoop(interval: delay, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 self?.dismiss()
             }

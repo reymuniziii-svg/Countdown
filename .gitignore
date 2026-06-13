@@ -15,6 +15,7 @@ build/
 Packages/
 Package.resolved
 dist/
+exports/
 
 # macOS
 .DS_Store
