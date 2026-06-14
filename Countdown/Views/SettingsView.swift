@@ -384,6 +384,8 @@ struct WaveformTrimControl: View {
                 if duration > 0 {
                     let startX = CGFloat(segStart / duration) * width
                     let endX = CGFloat(segEnd / duration) * width
+                    let startOffset = min(max(startX - handleGrabZone / 2, 0), width - handleGrabZone)
+                    let endOffset   = min(max(endX   - handleGrabZone / 2, 0), width - handleGrabZone)
 
                     // Left dim
                     Rectangle()
@@ -434,17 +436,19 @@ struct WaveformTrimControl: View {
                         )
 
                     // Start handle
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Color.accentColor)
-                        .frame(width: handleWidth, height: controlHeight)
-                        .offset(x: startX - handleWidth / 2)
+                    Color.clear
                         .frame(width: handleGrabZone, height: controlHeight)
-                        .offset(x: startX - handleGrabZone / 2)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(Color.accentColor)
+                                .frame(width: handleWidth, height: controlHeight)
+                        )
                         .contentShape(Rectangle())
+                        .offset(x: startOffset)
                         .gesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { value in
-                                    let frac = Double(min(max(value.location.x + startX - handleGrabZone / 2, 0), width) / width)
+                                    let frac = Double(min(max(value.location.x + startOffset, 0), width) / width)
                                     let newTime = frac * duration
                                     let (ns, ne) = clampHandles(start: newTime, end: segEnd, duration: duration, minSep: min(1, duration))
                                     segStart = ns
@@ -454,17 +458,19 @@ struct WaveformTrimControl: View {
                         )
 
                     // End handle
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Color.accentColor)
-                        .frame(width: handleWidth, height: controlHeight)
-                        .offset(x: endX - handleWidth / 2)
+                    Color.clear
                         .frame(width: handleGrabZone, height: controlHeight)
-                        .offset(x: endX - handleGrabZone / 2)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(Color.accentColor)
+                                .frame(width: handleWidth, height: controlHeight)
+                        )
                         .contentShape(Rectangle())
+                        .offset(x: endOffset)
                         .gesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { value in
-                                    let frac = Double(min(max(value.location.x + endX - handleGrabZone / 2, 0), width) / width)
+                                    let frac = Double(min(max(value.location.x + endOffset, 0), width) / width)
                                     let newTime = frac * duration
                                     let (ns, ne) = clampHandles(start: segStart, end: newTime, duration: duration, minSep: min(1, duration))
                                     segStart = ns
