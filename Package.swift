@@ -4,9 +4,15 @@ import PackageDescription
 let package = Package(
     name: "Countdown",
     platforms: [.macOS(.v13)],
+    dependencies: [
+        .package(url: "https://github.com/dmrschmidt/DSWaveformImage", .upToNextMajor(from: "14.5.0"))
+    ],
     targets: [
         .executableTarget(
             name: "Countdown",
+            dependencies: [
+                .product(name: "DSWaveformImage", package: "DSWaveformImage")
+            ],
             path: "Countdown",
             exclude: ["Info.plist", "Countdown.entitlements"]
         ),

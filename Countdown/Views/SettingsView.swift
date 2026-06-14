@@ -218,7 +218,7 @@ struct AudioSettingsView: View {
                 Text("Manage Soundtracks")
                     .font(.headline)
 
-                Text("Upload up to 3 audio clips. Drag the slider to choose which segment plays before meetings (max 30s). Audio fades in smoothly.")
+                Text("Upload up to 3 audio clips. Drag the highlighted window over the waveform to choose which segment plays before meetings (max 30s). Audio fades in smoothly.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -238,7 +238,9 @@ struct AudioSettingsView: View {
                         onDelete: { audioManager.removeTrack(at: index) },
                         onSegmentChange: { start, end in
                             audioManager.updateSegment(at: index, start: start, end: end)
-                        }
+                        },
+                        playbackProgress: audioManager.isPlayingTrack(at: index) ? audioManager.playbackProgress : nil,
+                        onSeek: audioManager.isPlayingTrack(at: index) ? { time in audioManager.seek(to: time) } : nil
                     )
                 }
 
@@ -255,7 +257,7 @@ struct AudioSettingsView: View {
     }
 }
 
-// MARK: - Audio Track Card with Segment Slider
+// MARK: - Audio Track Card with Waveform Trim
 
 struct AudioTrackCard: View {
     let track: AudioTrack
@@ -265,6 +267,8 @@ struct AudioTrackCard: View {
     let onPreview: () -> Void
     let onDelete: () -> Void
     let onSegmentChange: (TimeInterval, TimeInterval) -> Void
+    var playbackProgress: TimeInterval?
+    var onSeek: ((TimeInterval) -> Void)?
 
     @State private var segStart: Double = 0
     @State private var segEnd: Double = 0
@@ -282,9 +286,11 @@ struct AudioTrackCard: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
 
-                        Text("Playing: \(formatTime(segEnd - segStart))")
+                        let selLen = segEnd - segStart
+                        let atCap = selLen >= 29.9
+                        Text(atCap ? "\(formatTime(selLen)) selected · max" : "\(formatTime(selLen)) selected")
                             .font(.caption)
-                            .foregroundColor(.accentColor)
+                            .foregroundColor(atCap ? .orange : .accentColor)
                     }
                 }
 
@@ -302,31 +308,15 @@ struct AudioTrackCard: View {
                 .buttonStyle(.borderless)
             }
 
-            // Segment slider
-            VStack(spacing: 4) {
-                SegmentRangeSlider(
-                    start: $segStart,
-                    end: $segEnd,
-                    range: 0...track.duration,
-                    maxSegment: 30,
-                    onChange: { onSegmentChange(segStart, segEnd) }
-                )
-
-                // Time labels
-                HStack {
-                    Text(formatTime(segStart))
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(formatTime(segEnd - segStart)) selected")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundColor(.accentColor)
-                    Spacer()
-                    Text(formatTime(segEnd))
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-            }
+            WaveformTrimControl(
+                samples: track.waveformSamples,
+                duration: track.duration,
+                segStart: $segStart,
+                segEnd: $segEnd,
+                playbackProgress: playbackProgress,
+                onCommit: { onSegmentChange(segStart, segEnd) },
+                onSeek: onSeek
+            )
         }
         .padding(10)
         .background(
@@ -343,7 +333,7 @@ struct AudioTrackCard: View {
         }
     }
 
-    private func formatTime(_ seconds: TimeInterval) -> String {
+    func formatTime(_ seconds: TimeInterval) -> String {
         let s = Int(max(0, seconds))
         let min = s / 60
         let sec = s % 60
@@ -354,83 +344,232 @@ struct AudioTrackCard: View {
     }
 }
 
-// MARK: - Custom Range Slider
+// MARK: - Waveform Trim Control
 
-struct SegmentRangeSlider: View {
-    @Binding var start: Double
-    @Binding var end: Double
-    let range: ClosedRange<Double>
-    let maxSegment: Double
-    let onChange: () -> Void
+struct WaveformTrimControl: View {
+    let samples: [Float]?
+    let duration: TimeInterval
 
-    private let trackHeight: CGFloat = 6
-    private let thumbSize: CGFloat = 16
+    @Binding var segStart: TimeInterval
+    @Binding var segEnd: TimeInterval
+
+    var playbackProgress: TimeInterval?
+    var onCommit: () -> Void
+    var onSeek: ((TimeInterval) -> Void)?
+
+    // Drag state for window-move gesture
+    @State private var windowDragOriginStart: TimeInterval?
+    @State private var windowDragOriginEnd: TimeInterval?
+
+    private let controlHeight: CGFloat = 56
+    private let handleWidth: CGFloat = 4
+    private let handleGrabZone: CGFloat = 24
 
     var body: some View {
         GeometryReader { geo in
-            let width = geo.size.width - thumbSize
-            let rangeSpan = range.upperBound - range.lowerBound
+            let width = geo.size.width
 
             ZStack(alignment: .leading) {
-                // Background track
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(Color.secondary.opacity(0.2))
-                    .frame(height: trackHeight)
-                    .padding(.horizontal, thumbSize / 2)
+                // Waveform canvas
+                WaveformCanvas(
+                    samples: samples,
+                    duration: duration,
+                    segStart: segStart,
+                    segEnd: segEnd,
+                    width: width,
+                    height: controlHeight
+                )
 
-                // Selected range highlight
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(Color.accentColor.opacity(0.4))
-                    .frame(
-                        width: max(0, CGFloat((end - start) / rangeSpan) * width),
-                        height: trackHeight
-                    )
-                    .offset(x: CGFloat((start - range.lowerBound) / rangeSpan) * width + thumbSize / 2)
+                // Dim outside selection
+                if duration > 0 {
+                    let startX = CGFloat(segStart / duration) * width
+                    let endX = CGFloat(segEnd / duration) * width
 
-                // Start thumb
-                Circle()
-                    .fill(Color.white)
-                    .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
-                    .frame(width: thumbSize, height: thumbSize)
-                    .offset(x: CGFloat((start - range.lowerBound) / rangeSpan) * width)
-                    .gesture(
-                        DragGesture()
-                            .onChanged { value in
-                                let pct = max(0, min(1, value.location.x / width))
-                                var newStart = range.lowerBound + pct * rangeSpan
-                                newStart = max(range.lowerBound, min(newStart, end - 1))
-                                // Enforce max segment
-                                if end - newStart > maxSegment {
-                                    newStart = end - maxSegment
+                    // Left dim
+                    Rectangle()
+                        .fill(Color.black.opacity(0.45))
+                        .frame(width: max(0, startX), height: controlHeight)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .allowsHitTesting(false)
+
+                    // Right dim
+                    Rectangle()
+                        .fill(Color.black.opacity(0.45))
+                        .frame(width: max(0, width - endX), height: controlHeight)
+                        .offset(x: endX)
+                        .allowsHitTesting(false)
+
+                    // Selection border
+                    Rectangle()
+                        .stroke(Color.accentColor, lineWidth: 1.5)
+                        .frame(width: max(0, endX - startX), height: controlHeight)
+                        .offset(x: startX)
+                        .allowsHitTesting(false)
+
+                    // Window drag (interior of selection, between handles)
+                    Color.clear
+                        .frame(width: max(0, endX - startX - handleGrabZone * 2), height: controlHeight)
+                        .offset(x: startX + handleGrabZone)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 2)
+                                .onChanged { value in
+                                    if windowDragOriginStart == nil {
+                                        windowDragOriginStart = segStart
+                                        windowDragOriginEnd = segEnd
+                                    }
+                                    let deltaFrac = Double(value.translation.width / width)
+                                    let deltaSec = deltaFrac * duration
+                                    let origin = windowDragOriginStart ?? segStart
+                                    let originEnd = windowDragOriginEnd ?? segEnd
+                                    let (ns, ne) = shiftWindow(start: origin, end: originEnd, by: deltaSec, duration: duration)
+                                    segStart = ns
+                                    segEnd = ne
                                 }
-                                start = newStart
-                            }
-                            .onEnded { _ in onChange() }
-                    )
-
-                // End thumb
-                Circle()
-                    .fill(Color.white)
-                    .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
-                    .frame(width: thumbSize, height: thumbSize)
-                    .offset(x: CGFloat((end - range.lowerBound) / rangeSpan) * width)
-                    .gesture(
-                        DragGesture()
-                            .onChanged { value in
-                                let pct = max(0, min(1, value.location.x / width))
-                                var newEnd = range.lowerBound + pct * rangeSpan
-                                newEnd = max(start + 1, min(newEnd, range.upperBound))
-                                // Enforce max segment
-                                if newEnd - start > maxSegment {
-                                    newEnd = start + maxSegment
+                                .onEnded { _ in
+                                    windowDragOriginStart = nil
+                                    windowDragOriginEnd = nil
+                                    onCommit()
                                 }
-                                end = newEnd
-                            }
-                            .onEnded { _ in onChange() }
-                    )
+                        )
+
+                    // Start handle
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Color.accentColor)
+                        .frame(width: handleWidth, height: controlHeight)
+                        .offset(x: startX - handleWidth / 2)
+                        .frame(width: handleGrabZone, height: controlHeight)
+                        .offset(x: startX - handleGrabZone / 2)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    let frac = Double(min(max(value.location.x + startX - handleGrabZone / 2, 0), width) / width)
+                                    let newTime = frac * duration
+                                    let (ns, ne) = clampHandles(start: newTime, end: segEnd, duration: duration, minSep: min(1, duration))
+                                    segStart = ns
+                                    segEnd = ne
+                                }
+                                .onEnded { _ in onCommit() }
+                        )
+
+                    // End handle
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Color.accentColor)
+                        .frame(width: handleWidth, height: controlHeight)
+                        .offset(x: endX - handleWidth / 2)
+                        .frame(width: handleGrabZone, height: controlHeight)
+                        .offset(x: endX - handleGrabZone / 2)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    let frac = Double(min(max(value.location.x + endX - handleGrabZone / 2, 0), width) / width)
+                                    let newTime = frac * duration
+                                    let (ns, ne) = clampHandles(start: segStart, end: newTime, duration: duration, minSep: min(1, duration))
+                                    segStart = ns
+                                    segEnd = ne
+                                }
+                                .onEnded { _ in onCommit() }
+                        )
+
+                    // Seek tap on background (lowest priority)
+                    Color.clear
+                        .frame(width: width, height: controlHeight)
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            guard let onSeek else { return }
+                            let frac = Double(location.x / width)
+                            let target = frac * duration
+                            onSeek(clampSeek(target: target, segStart: segStart, segEnd: segEnd))
+                        }
+                        .allowsHitTesting(onSeek != nil)
+                        .zIndex(-1)
+
+                    // Playhead
+                    if let progress = playbackProgress {
+                        let px = CGFloat(progress / duration) * width
+                        Rectangle()
+                            .fill(Color.white.opacity(0.9))
+                            .frame(width: 1.5, height: controlHeight)
+                            .offset(x: px - 0.75)
+                            .allowsHitTesting(false)
+                    }
+
+                    // "GO ▾" marker at end handle
+                    VStack(spacing: 1) {
+                        Text("GO ▾")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundColor(.accentColor)
+                    }
+                    .offset(x: endX - 14, y: -14)
+                    .allowsHitTesting(false)
+                }
             }
+            .frame(height: controlHeight)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(Color.white.opacity(0.08), lineWidth: 1)
+            )
         }
-        .frame(height: thumbSize)
+        .frame(height: controlHeight + 4) // small extra for GO marker bleed
+    }
+}
+
+// MARK: - Waveform Canvas
+
+private struct WaveformCanvas: View {
+    let samples: [Float]?
+    let duration: TimeInterval
+    let segStart: TimeInterval
+    let segEnd: TimeInterval
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        if let samples, !samples.isEmpty, duration > 0 {
+            Canvas { context, size in
+                let count = samples.count
+                let barW: CGFloat = max(1, size.width / CGFloat(count))
+                let midY = size.height / 2
+                let startFrac = segStart / duration
+                let endFrac = segEnd / duration
+
+                for i in 0..<count {
+                    let frac = Double(i) / Double(count)
+                    let amp = CGFloat(samples[i])
+                    let barH = max(2, amp * (size.height * 0.9))
+                    let x = CGFloat(i) * barW
+                    let rect = CGRect(x: x, y: midY - barH / 2, width: max(1, barW - 0.5), height: barH)
+                    let path = Path(roundedRect: rect, cornerRadius: barW / 2)
+
+                    let inside = frac >= startFrac && frac < endFrac
+                    context.fill(path, with: .color(inside
+                        ? Color.accentColor.opacity(0.85)
+                        : Color.secondary.opacity(0.35)))
+                }
+            }
+            .frame(width: width, height: height)
+            .background(Color.black.opacity(0.3))
+        } else {
+            ZStack {
+                Color.black.opacity(0.3)
+                // Flat baseline
+                Rectangle()
+                    .fill(Color.secondary.opacity(0.25))
+                    .frame(height: 2)
+                if samples == nil {
+                    HStack(spacing: 6) {
+                        ProgressView().scaleEffect(0.5)
+                        Text("Analyzing…")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(width: width, height: height)
+        }
     }
 }
 

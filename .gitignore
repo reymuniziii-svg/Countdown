@@ -13,7 +13,6 @@ build/
 .build/
 .swiftpm/
 Packages/
-Package.resolved
 dist/
 exports/
 

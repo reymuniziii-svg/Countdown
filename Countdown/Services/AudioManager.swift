@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Combine
+import DSWaveformImage
 import Foundation
 
 @MainActor
@@ -9,13 +10,15 @@ final class AudioManager: ObservableObject {
     @Published var selectedTrackIndex: Int = 0
     @Published var isPlaying = false
     @Published private(set) var playingTrackID: UUID?
+    @Published var playbackProgress: TimeInterval?
 
     private var player: AVAudioPlayer?
     private var fadeTimer: Timer?
+    private var progressTimer: Timer?
 
     private static let maxTracks = 3
     private static let fadeInDuration: TimeInterval = 3.0
-    private static let fadeInSteps = 30 // volume updates during fade
+    private static let fadeInSteps = 30
 
     var countdownSoundEnabled: Bool {
         get { CountdownPreferences.bool(forKey: CountdownPreferences.countdownSoundEnabled, default: true) }
@@ -39,6 +42,9 @@ final class AudioManager: ObservableObject {
 
     init() {
         loadTracks()
+        Task { @MainActor in
+            await backfillMissingWaveforms()
+        }
     }
 
     // MARK: - Track Management
@@ -85,7 +91,14 @@ final class AudioManager: ObservableObject {
         }
 
         let name = sourceURL.deletingPathExtension().lastPathComponent
-        let track = AudioTrack(name: name, fileName: fileName, duration: duration)
+        var track = AudioTrack(name: name, fileName: fileName, duration: duration)
+
+        track.waveformSamples = try? await WaveformAnalyzer().samples(
+            fromAudioAt: destURL,
+            count: AudioTrack.waveformBinCount,
+            channelSelection: .merged
+        )
+
         tracks.append(track)
 
         if tracks.count == 1 {
@@ -140,10 +153,13 @@ final class AudioManager: ObservableObject {
         fadeTimer = nil
         stopTimer?.invalidate()
         stopTimer = nil
+        progressTimer?.invalidate()
+        progressTimer = nil
         player?.stop()
         player = nil
         isPlaying = false
         playingTrackID = nil
+        playbackProgress = nil
     }
 
     func previewTrack(at index: Int) {
@@ -155,6 +171,13 @@ final class AudioManager: ObservableObject {
     func isPlayingTrack(at index: Int) -> Bool {
         guard index < tracks.count else { return false }
         return isPlaying && playingTrackID == tracks[index].id
+    }
+
+    func seek(to time: TimeInterval) {
+        guard let player else { return }
+        let clamped = min(max(time, 0), player.duration)
+        player.currentTime = clamped
+        playbackProgress = clamped
     }
 
     private var stopTimer: Timer?
@@ -181,7 +204,9 @@ final class AudioManager: ObservableObject {
             player?.play()
             isPlaying = true
             playingTrackID = track.id
+            playbackProgress = playbackStart
             startFadeIn()
+            startProgressTimer()
 
             stopTimer?.invalidate()
             stopTimer = Timer.scheduledOnMainRunLoop(interval: remainingDuration, repeats: false) { [weak self] _ in
@@ -219,6 +244,46 @@ final class AudioManager: ObservableObject {
                 }
             }
         }
+    }
+
+    // MARK: - Progress Timer (~20fps)
+
+    private func startProgressTimer() {
+        progressTimer?.invalidate()
+        progressTimer = Timer.scheduledOnMainRunLoop(interval: 1.0 / 20.0, repeats: true) { [weak self] timer in
+            Task { @MainActor in
+                guard let self, let player = self.player, player.isPlaying else {
+                    timer.invalidate()
+                    return
+                }
+                self.playbackProgress = player.currentTime
+            }
+        }
+    }
+
+    // MARK: - Waveform Backfill
+
+    private func backfillMissingWaveforms() async {
+        var didChange = false
+        for index in tracks.indices {
+            guard index < tracks.count, tracks[index].waveformSamples == nil else { continue }
+            let fileURL = audioDirectory.appendingPathComponent(tracks[index].fileName)
+            guard FileManager.default.fileExists(atPath: fileURL.path) else { continue }
+
+            let samples = try? await WaveformAnalyzer().samples(
+                fromAudioAt: fileURL,
+                count: AudioTrack.waveformBinCount,
+                channelSelection: .merged
+            )
+
+            // Re-check: user may have deleted the track during the await
+            guard index < tracks.count, tracks[index].waveformSamples == nil else { continue }
+            if let samples {
+                tracks[index].waveformSamples = samples
+                didChange = true
+            }
+        }
+        if didChange { saveTracks() }
     }
 
     // MARK: - Persistence
