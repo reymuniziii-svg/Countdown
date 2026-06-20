@@ -15,6 +15,7 @@ final class AudioManager: ObservableObject {
     private var player: AVAudioPlayer?
     private var fadeTimer: Timer?
     private var progressTimer: Timer?
+    private var fadeStep = 0
 
     private static let maxTracks = 3
     private static let fadeInDuration: TimeInterval = 3.0
@@ -210,7 +211,7 @@ final class AudioManager: ObservableObject {
 
             stopTimer?.invalidate()
             stopTimer = Timer.scheduledOnMainRunLoop(interval: remainingDuration, repeats: false) { [weak self] _ in
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     self?.stop()
                 }
             }
@@ -226,19 +227,19 @@ final class AudioManager: ObservableObject {
 
         let stepInterval = Self.fadeInDuration / Double(Self.fadeInSteps)
         let volumeStep = Float(1.0) / Float(Self.fadeInSteps)
-        var currentStep = 0
+        fadeStep = 0
 
         fadeTimer = Timer.scheduledOnMainRunLoop(interval: stepInterval, repeats: true) { [weak self] timer in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 guard let self, let player = self.player else {
                     timer.invalidate()
                     return
                 }
 
-                currentStep += 1
-                player.volume = min(1.0, volumeStep * Float(currentStep))
+                self.fadeStep += 1
+                player.volume = min(1.0, volumeStep * Float(self.fadeStep))
 
-                if currentStep >= Self.fadeInSteps {
+                if self.fadeStep >= Self.fadeInSteps {
                     timer.invalidate()
                     self.fadeTimer = nil
                 }
@@ -251,7 +252,7 @@ final class AudioManager: ObservableObject {
     private func startProgressTimer() {
         progressTimer?.invalidate()
         progressTimer = Timer.scheduledOnMainRunLoop(interval: 1.0 / 20.0, repeats: true) { [weak self] timer in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 guard let self, let player = self.player, player.isPlaying else {
                     timer.invalidate()
                     return

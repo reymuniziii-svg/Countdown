@@ -57,7 +57,7 @@ final class StatusBarManager: ObservableObject {
             .store(in: &cancellables)
 
         updateTimer = Timer.scheduledOnMainRunLoop(interval: 30, repeats: true) { [weak self, weak monitor] _ in
-            Task { @MainActor in
+            Task { @MainActor [weak self, weak monitor] in
                 guard let monitor else { return }
                 self?.update(
                     seconds: monitor.countdownSeconds,
@@ -139,7 +139,7 @@ final class StatusBarManager: ObservableObject {
 
         isAlertHighlighted = true
         flashTimer = Timer.scheduledOnMainRunLoop(interval: 0.5, repeats: true) { [weak self] _ in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 self?.isAlertHighlighted.toggle()
             }
         }

@@ -149,7 +149,7 @@ final class CalendarService: ObservableObject {
     private func startAutoRefresh() {
         refreshTimer?.invalidate()
         refreshTimer = Timer.scheduledOnMainRunLoop(interval: 300, repeats: true) { [weak self] _ in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 self?.fetchEvents()
             }
         }
@@ -161,7 +161,7 @@ final class CalendarService: ObservableObject {
             object: eventStore,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 self?.fetchEvents()
             }
         }

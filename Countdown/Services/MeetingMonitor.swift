@@ -65,7 +65,7 @@ final class MeetingMonitor: ObservableObject {
         checkTimer?.invalidate()
         // A 1s cadence keeps countdown/audio alignment tight without relying on coarse polling.
         checkTimer = Timer.scheduledOnMainRunLoop(interval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 self?.checkUpcomingMeetings()
             }
         }
@@ -225,7 +225,7 @@ final class MeetingMonitor: ObservableObject {
         // Start countdown timer
         countdownTimer?.invalidate()
         countdownTimer = Timer.scheduledOnMainRunLoop(interval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 guard let self else { return }
                 if self.countdownSeconds > 0 {
                     self.countdownSeconds -= 1
@@ -242,7 +242,7 @@ final class MeetingMonitor: ObservableObject {
 
         let delay = Self.autoDismissDelay(isTest: activeCountdownIsTest)
         autoDismissTimer = Timer.scheduledOnMainRunLoop(interval: delay, repeats: false) { [weak self] _ in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 self?.dismiss()
             }
         }
