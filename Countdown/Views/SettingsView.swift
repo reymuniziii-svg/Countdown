@@ -357,13 +357,17 @@ struct WaveformTrimControl: View {
     var onCommit: () -> Void
     var onSeek: ((TimeInterval) -> Void)?
 
-    // Drag state for window-move gesture
-    @State private var windowDragOriginStart: TimeInterval?
-    @State private var windowDragOriginEnd: TimeInterval?
+    private enum DragMode { case start, end, window }
+
+    // Drag state, locked once per drag after real movement begins
+    @State private var dragMode: DragMode?
+    @State private var dragOriginStart: TimeInterval = 0
+    @State private var dragOriginEnd: TimeInterval = 0
 
     private let controlHeight: CGFloat = 56
     private let handleWidth: CGFloat = 4
     private let handleGrabZone: CGFloat = 24
+    private let dragSlop: CGFloat = 3   // movement before a drag registers (taps stay taps)
 
     var body: some View {
         GeometryReader { geo in
@@ -380,12 +384,10 @@ struct WaveformTrimControl: View {
                     height: controlHeight
                 )
 
-                // Dim outside selection
+                // Dim, selection, and handles are decorative; one gesture (below) drives all editing.
                 if duration > 0 {
                     let startX = CGFloat(segStart / duration) * width
                     let endX = CGFloat(segEnd / duration) * width
-                    let startOffset = min(max(startX - handleGrabZone / 2, 0), width - handleGrabZone)
-                    let endOffset   = min(max(endX   - handleGrabZone / 2, 0), width - handleGrabZone)
 
                     // Left dim
                     Rectangle()
@@ -408,89 +410,9 @@ struct WaveformTrimControl: View {
                         .offset(x: startX)
                         .allowsHitTesting(false)
 
-                    // Window drag (interior of selection, between handles)
-                    Color.clear
-                        .frame(width: max(0, endX - startX - handleGrabZone * 2), height: controlHeight)
-                        .offset(x: startX + handleGrabZone)
-                        .contentShape(Rectangle())
-                        .gesture(
-                            DragGesture(minimumDistance: 2)
-                                .onChanged { value in
-                                    if windowDragOriginStart == nil {
-                                        windowDragOriginStart = segStart
-                                        windowDragOriginEnd = segEnd
-                                    }
-                                    let deltaFrac = Double(value.translation.width / width)
-                                    let deltaSec = deltaFrac * duration
-                                    let origin = windowDragOriginStart ?? segStart
-                                    let originEnd = windowDragOriginEnd ?? segEnd
-                                    let (ns, ne) = shiftWindow(start: origin, end: originEnd, by: deltaSec, duration: duration)
-                                    segStart = ns
-                                    segEnd = ne
-                                }
-                                .onEnded { _ in
-                                    windowDragOriginStart = nil
-                                    windowDragOriginEnd = nil
-                                    onCommit()
-                                }
-                        )
-
-                    // Start handle
-                    Color.clear
-                        .frame(width: handleGrabZone, height: controlHeight)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(Color.accentColor)
-                                .frame(width: handleWidth, height: controlHeight)
-                        )
-                        .contentShape(Rectangle())
-                        .offset(x: startOffset)
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    let frac = Double(min(max(value.location.x + startOffset, 0), width) / width)
-                                    let newTime = frac * duration
-                                    let (ns, ne) = clampHandles(start: newTime, end: segEnd, duration: duration, minSep: min(1, duration))
-                                    segStart = ns
-                                    segEnd = ne
-                                }
-                                .onEnded { _ in onCommit() }
-                        )
-
-                    // End handle
-                    Color.clear
-                        .frame(width: handleGrabZone, height: controlHeight)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(Color.accentColor)
-                                .frame(width: handleWidth, height: controlHeight)
-                        )
-                        .contentShape(Rectangle())
-                        .offset(x: endOffset)
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    let frac = Double(min(max(value.location.x + endOffset, 0), width) / width)
-                                    let newTime = frac * duration
-                                    let (ns, ne) = clampHandles(start: segStart, end: newTime, duration: duration, minSep: min(1, duration))
-                                    segStart = ns
-                                    segEnd = ne
-                                }
-                                .onEnded { _ in onCommit() }
-                        )
-
-                    // Seek tap on background (lowest priority)
-                    Color.clear
-                        .frame(width: width, height: controlHeight)
-                        .contentShape(Rectangle())
-                        .onTapGesture { location in
-                            guard let onSeek else { return }
-                            let frac = Double(location.x / width)
-                            let target = frac * duration
-                            onSeek(clampSeek(target: target, segStart: segStart, segEnd: segEnd))
-                        }
-                        .allowsHitTesting(onSeek != nil)
-                        .zIndex(-1)
+                    // Handles (decorative)
+                    handleBar(at: startX, width: width)
+                    handleBar(at: endX, width: width)
 
                     // Playhead
                     if let progress = playbackProgress {
@@ -503,16 +425,16 @@ struct WaveformTrimControl: View {
                     }
 
                     // "GO ▾" marker at end handle
-                    VStack(spacing: 1) {
-                        Text("GO ▾")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundColor(.accentColor)
-                    }
-                    .offset(x: endX - 14, y: -14)
-                    .allowsHitTesting(false)
+                    Text("GO ▾")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundColor(.accentColor)
+                        .offset(x: min(max(endX - 14, 0), width - 28), y: -14)
+                        .allowsHitTesting(false)
                 }
             }
-            .frame(height: controlHeight)
+            .frame(width: width, height: controlHeight)
+            .contentShape(Rectangle())
+            .highPriorityGesture(trimGesture(width: width))
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(
                 RoundedRectangle(cornerRadius: 6)
@@ -520,6 +442,76 @@ struct WaveformTrimControl: View {
             )
         }
         .frame(height: controlHeight + 4) // small extra for GO marker bleed
+    }
+
+    // Decorative handle bar centered on x, clamped within the control bounds.
+    private func handleBar(at x: CGFloat, width: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 2)
+            .fill(Color.accentColor)
+            .frame(width: handleWidth, height: controlHeight)
+            .offset(x: min(max(x - handleWidth / 2, 0), width - handleWidth))
+            .allowsHitTesting(false)
+    }
+
+    // Single gesture for the whole control: resize either handle, slide the
+    // window, or (during playback) tap to seek. coordinateSpace .local means
+    // value.location.x is the absolute x within the control — no offset math.
+    private func trimGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+            .onChanged { value in
+                guard duration > 0, width > 0 else { return }
+
+                // Wait for real movement so a stationary press stays a tap (seek).
+                if dragMode == nil {
+                    if abs(value.translation.width) < dragSlop { return }
+                    dragMode = classify(touchX: value.startLocation.x, width: width)
+                    dragOriginStart = segStart
+                    dragOriginEnd = segEnd
+                }
+                guard let mode = dragMode else { return }
+
+                let frac = Double(min(max(value.location.x, 0), width) / width)
+                let newTime = frac * duration
+
+                switch mode {
+                case .start:
+                    let (ns, ne) = clampHandles(start: newTime, end: segEnd, duration: duration, minSep: min(1, duration))
+                    segStart = ns; segEnd = ne
+                case .end:
+                    let (ns, ne) = clampHandles(start: segStart, end: newTime, duration: duration, minSep: min(1, duration))
+                    segStart = ns; segEnd = ne
+                case .window:
+                    let deltaSec = Double(value.translation.width / width) * duration
+                    let (ns, ne) = shiftWindow(start: dragOriginStart, end: dragOriginEnd, by: deltaSec, duration: duration)
+                    segStart = ns; segEnd = ne
+                }
+            }
+            .onEnded { value in
+                guard duration > 0, width > 0 else { return }
+                if dragMode == nil {
+                    // No movement → tap-to-seek (only meaningful during playback).
+                    if let onSeek {
+                        let target = Double(min(max(value.location.x, 0), width) / width) * duration
+                        onSeek(clampSeek(target: target, segStart: segStart, segEnd: segEnd))
+                    }
+                } else {
+                    onCommit()
+                }
+                dragMode = nil
+            }
+    }
+
+    // Decide what the drag manipulates, from where it began.
+    private func classify(touchX: CGFloat, width: CGFloat) -> DragMode {
+        let startX = CGFloat(segStart / duration) * width
+        let endX = CGFloat(segEnd / duration) * width
+        if touchX <= startX { return .start }
+        if touchX >= endX { return .end }
+        let dStart = touchX - startX
+        let dEnd = endX - touchX
+        if dStart < handleGrabZone && dStart <= dEnd { return .start }
+        if dEnd < handleGrabZone { return .end }
+        return .window
     }
 }
 
