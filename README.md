@@ -29,6 +29,17 @@ Inspired by [@rtwlz]
 
 ## Install
 
+### Download (recommended)
+
+1. Grab the latest **`Countdown-x.y.dmg`** from the [Releases page](https://github.com/reymuniziii-svg/Countdown/releases).
+2. Open the DMG and drag **Countdown** onto the **Applications** folder.
+3. **First launch:** because the app isn't notarized by Apple, macOS blocks it the first time.
+   - Double-click **Countdown** — you'll see a security warning. Click **Done**.
+   - Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the Countdown message, then confirm.
+   - Countdown launches into your menu bar and opens normally every time after that.
+
+> Apple Silicon (arm64) Macs only. Requires macOS 13 Ventura or later.
+
 ### Build a Real macOS App Bundle
 
 Requires **Xcode 15+** and **macOS 13 Ventura** or later.
@@ -64,6 +75,17 @@ open Package.swift
 ```
 
 This opens the package in Xcode. For a reusable app bundle, run `./scripts/build-app.sh` afterwards.
+
+### Cutting a release (maintainer)
+
+Pushing a version tag builds the DMG and publishes a GitHub Release automatically (see `.github/workflows/release.yml`):
+
+```bash
+git tag v1.1
+git push origin v1.1
+```
+
+To build a DMG locally without releasing: `./scripts/make-dmg.sh 1.1` → `dist/Countdown-1.1.dmg`.
 
 ## Quick Start
 

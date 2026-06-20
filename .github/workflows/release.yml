@@ -1,0 +1,64 @@
+name: Release
+
+# Publishes a downloadable Countdown.dmg to a GitHub Release whenever a
+# version tag (e.g. v1.1) is pushed.
+#
+#   git tag v1.1
+#   git push origin v1.1
+#
+# The build is ad-hoc signed only (no Apple Developer account), so on first
+# launch users must approve it via System Settings > Privacy & Security.
+# The release notes below spell that out.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Derive version
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Stamp version into Info.plist
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" Countdown/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" Countdown/Info.plist
+
+      - name: Build app bundle
+        run: ./scripts/build-app.sh
+
+      - name: Build DMG
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./scripts/make-dmg.sh "$VERSION"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Countdown-${{ steps.version.outputs.version }}.dmg
+          generate_release_notes: true
+          body: |
+            ## Countdown ${{ steps.version.outputs.version }}
+
+            **Download `Countdown-${{ steps.version.outputs.version }}.dmg` below**, open it, and drag **Countdown** onto the **Applications** folder.
+
+            ### First launch
+            This app is not notarized by Apple, so macOS blocks it the first time:
+            1. Double-click **Countdown** in Applications — you'll see a security warning. Click **Done**.
+            2. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the Countdown message.
+            3. Confirm **Open Anyway**. Countdown launches and lives in your menu bar from now on.
+
+            > Apple Silicon (arm64) Macs only. Requires macOS 13 Ventura or later.
