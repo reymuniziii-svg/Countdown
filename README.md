@@ -1,48 +1,51 @@
-# COUNTDOWN
+# Countdown
 
-A macOS menu bar app that plays the soundtrack of your choice with a full-screen countdown overlay before your meetings start.
+A macOS menu bar app that fires a full-screen countdown and your own soundtrack in the final seconds before a meeting starts, so you actually show up on time.
 
-Inspired by [@rtwlz]
+**[Download the latest DMG](https://github.com/reymuniziii-svg/Countdown/releases/latest)** (Apple Silicon, macOS 13+). No web demo: it is a native menu bar app, so the DMG is the demo.
 
-![macOS 13+](https://img.shields.io/badge/macOS-13%2B-blue) ![Swift](https://img.shields.io/badge/Swift-5.9-orange) ![License](https://img.shields.io/badge/license-MIT-green)
+Inspired by [@rtwlz](https://x.com/rtwlz) and the BBC News theme energy.
 
-## What It Does
+## What it does
 
-- Sits in your menu bar showing a live countdown to your next meeting
-- At T-minus [your clip length], a cinematic full-screen overlay appears with a pulsing countdown number
-- Your chosen audio track fades in smoothly over 3 seconds
-- Hit **Join** to open the video call, **Snooze** for 1 minute, or **Escape** to dismiss
+Countdown sits in your menu bar and ticks down to your next meeting ("Team Sync in 23m"). At T-minus your clip length, a full-screen overlay takes over every display: a large pulsing countdown number, the meeting title and time, and a Join button. Your chosen audio fades in from silence over 3 seconds. Hit Join to open the call, Snooze for a minute, or Escape to dismiss.
 
 ## Features
 
-- **Menu bar countdown** — live "Team Sync in 23m" ticking down
-- **Up to 3 audio clips** — upload MP3/WAV/M4A/AIFF, select which one plays
-- **Smart timing** — countdown duration matches your clip length (up to 30 seconds). Clips longer than 30s play just the last 30 seconds (preserves the climax)
-- **Fade-in audio** — starts silent, fades to full volume over 3 seconds
-- **Full-screen overlay** — dark translucent background, huge pulsing countdown number, meeting title, join button
-- **Multi-monitor** — overlay appears on all connected screens
-- **Calendar integration** — reads from all calendars via EventKit (Apple Calendar, Google Calendar, Outlook — any account added in System Settings)
-- **Video link detection** — auto-detects Zoom, Google Meet, Microsoft Teams, Webex, and Slack Huddle links
-- **On/off toggle** — quick enable/disable from the menu bar dropdown
-- **Overlay toggle** — turn the full-screen overlay on or off independently (audio still plays when overlay is off)
-- **Launch at login** — optional, via Settings after installing `Countdown.app`
+- Live menu bar countdown to your next meeting.
+- Up to 3 audio clips (MP3, WAV, M4A, AIFF); pick which one plays.
+- Countdown length matches your clip, up to 30 seconds. Clips longer than 30s play their final 30 seconds.
+- Audio fades in from silence over the first 3 seconds.
+- Full-screen overlay on every connected display, with a Join button wired to the detected video link.
+- Reads every calendar via EventKit: iCloud, Google, Outlook, Exchange, any account in System Settings.
+- Detects Zoom, Google Meet, Microsoft Teams, Webex, and Slack Huddle links.
+- Independent on/off toggles for the app and for the overlay (audio can still play with the overlay off).
+- Optional launch at login.
+
+## Stack
+
+- Swift 5.9, Swift Package Manager (executable target, no Xcode project file).
+- AppKit and SwiftUI for the menu bar, settings, and overlay windows.
+- EventKit for calendars, AVFoundation for audio playback and fade.
+- One dependency: [DSWaveformImage](https://github.com/dmrschmidt/DSWaveformImage) 14.5+, for the audio waveform in settings.
+- Targets macOS 13 Ventura and later, Apple Silicon (arm64).
 
 ## Install
 
 ### Download (recommended)
 
-1. Grab the latest **`Countdown-x.y.dmg`** from the [Releases page](https://github.com/reymuniziii-svg/Countdown/releases).
-2. Open the DMG and drag **Countdown** onto the **Applications** folder.
-3. **First launch:** because the app isn't notarized by Apple, macOS blocks it the first time.
-   - Double-click **Countdown** — you'll see a security warning. Click **Done**.
-   - Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the Countdown message, then confirm.
-   - Countdown launches into your menu bar and opens normally every time after that.
+1. Grab the latest `Countdown-x.y.dmg` from the [Releases page](https://github.com/reymuniziii-svg/Countdown/releases/latest).
+2. Open the DMG and drag Countdown onto Applications.
+3. First launch: the app is not notarized, so macOS blocks it once.
+   - Double-click Countdown, see the security warning, click Done.
+   - Open System Settings, Privacy & Security, scroll down, click Open Anyway next to the Countdown message, then confirm.
+   - It launches into the menu bar and opens normally every time after that.
 
-> Apple Silicon (arm64) Macs only. Requires macOS 13 Ventura or later.
+Apple Silicon only. Requires macOS 13 Ventura or later.
 
-### Build a Real macOS App Bundle
+### Build from source
 
-Requires **Xcode 15+** and **macOS 13 Ventura** or later.
+You need the Swift 5.9 toolchain (Xcode 15+ or the matching Command Line Tools; `swift build` is all that runs).
 
 ```bash
 git clone https://github.com/reymuniziii-svg/Countdown.git
@@ -50,23 +53,19 @@ cd Countdown
 ./scripts/build-app.sh
 ```
 
-The built app bundle will be at `dist/Countdown.app`.
+The bundle lands at `dist/Countdown.app`. The script runs `swift build -c release`, generates the icon, and assembles the `.app`.
 
-To install it, run:
+Install it into Applications:
 
 ```bash
 ./scripts/install-app.sh
 ```
 
-The installer prefers `/Applications` when writable and otherwise falls back to `~/Applications`.
+The installer prefers `/Applications` when writable and otherwise falls back to `~/Applications`. Add `--alias` to drop a Desktop alias.
 
-To also create a desktop alias:
+Run the tests with `./scripts/test.sh` (swift-testing; the script points at the toolchain framework so it works with full Xcode or Command Line Tools alone).
 
-```bash
-./scripts/install-app.sh --alias
-```
-
-### From Source (Xcode)
+### Open in Xcode
 
 ```bash
 git clone https://github.com/reymuniziii-svg/Countdown.git
@@ -74,9 +73,9 @@ cd Countdown
 open Package.swift
 ```
 
-This opens the package in Xcode. For a reusable app bundle, run `./scripts/build-app.sh` afterwards.
+Xcode opens the Swift package directly. For a reusable bundle, run `./scripts/build-app.sh` afterward.
 
-### Cutting a release (maintainer)
+### Cut a release (maintainer)
 
 Pushing a version tag builds the DMG and publishes a GitHub Release automatically (see `.github/workflows/release.yml`):
 
@@ -85,116 +84,114 @@ git tag v1.1
 git push origin v1.1
 ```
 
-To build a DMG locally without releasing: `./scripts/make-dmg.sh 1.1` → `dist/Countdown-1.1.dmg`.
+Build a DMG locally without releasing: `./scripts/make-dmg.sh 1.1` writes `dist/Countdown-1.1.dmg`.
 
-## Quick Start
+## Quick start
 
-1. **Launch Countdown.app** — a live countdown appears in your menu bar
-2. **Grant calendar access** — click the menu bar icon and approve the permission prompt
-3. **Add a soundtrack** — click the menu bar icon → click "Add soundtrack" → pick an audio file
-4. **Wait for a meeting** — the countdown triggers automatically at T-minus [clip length] before any meeting with a video link
+1. Launch Countdown.app; a live countdown appears in the menu bar.
+2. Click the menu bar icon and approve the calendar permission prompt.
+3. Click the icon, then Add soundtrack, and pick an audio file.
+4. The overlay triggers automatically at T-minus your clip length before any meeting that has a video link.
 
-## How It Works
+## How it works
 
 ```
-Menu Bar: "Team Sync in 23m" ← ticking live
-                  │
-                  ▼ (at T-minus clip length)
-┌─────────────────────────────────────────┐
-│                                         │
-│                 18                      │ ← pulsing countdown
-│                                         │
-│            Team Sync                    │
-│             12:00 PM                    │
-│                                         │
-│     [ Join Zoom ]  [ Snooze ]  [ × ]    │
-└─────────────────────────────────────────┘
+Menu Bar: "Team Sync in 23m"  <- ticking live
+                  |
+                  v  (at T-minus clip length)
++-----------------------------------------+
+|                                         |
+|                 18                      |  <- pulsing countdown
+|                                         |
+|              Team Sync                  |
+|               12:00 PM                  |
+|                                         |
+|     [ Join Zoom ]  [ Snooze ]  [ x ]    |
++-----------------------------------------+
          + audio fading in from silence
 ```
 
-## Menu Bar Dropdown
+## Menu bar dropdown
 
 ```
-┌─────────────────────────────┐
-│ COUNTDOWN           [ON/OFF]│
-│ Full-screen overlay [ON/OFF]│
-├─────────────────────────────┤
-│ Next: Team Sync      in 23m │
-│ 1:1 with Alex        2:00p │
-├─────────────────────────────┤
-│ 🔊 Soundtrack               │
-│  ● BBC News Theme    [20s]  │
-│  ○ Epic Horns        [15s]  │
-│  + Add another              │
-├─────────────────────────────┤
-│ Preferences...              │
-│ Quit Countdown              │
-└─────────────────────────────┘
++-----------------------------+
+| COUNTDOWN           [ON/OFF]|
+| Full-screen overlay [ON/OFF]|
++-----------------------------+
+| Next: Team Sync      in 23m |
+| 1:1 with Alex          2:00p|
++-----------------------------+
+| Soundtrack                  |
+|  * BBC News Theme    [20s]  |
+|  o Epic Horns        [15s]  |
+|  + Add another              |
++-----------------------------+
+| Preferences...              |
+| Quit Countdown              |
++-----------------------------+
 ```
 
 ## Settings
 
-Access via **Preferences...** in the dropdown:
+Open Preferences from the dropdown.
 
 | Tab | What |
 |-----|------|
-| **General** | Launch at login |
-| **Audio** | Manage 3 audio slots — preview, delete, replace |
-| **Calendars** | Enable/disable specific calendars |
+| General | Launch at login |
+| Audio | Manage 3 audio slots: preview, delete, replace |
+| Calendars | Enable or disable specific calendars |
 
-## Audio Behavior
+## Audio behavior
 
-| Clip Length | What Happens |
+| Clip length | What happens |
 |-------------|--------------|
-| ≤ 30 seconds | Plays full clip. Countdown = clip length |
-| > 30 seconds | Seeks to last 30 seconds. Countdown = 30s |
+| 30 seconds or less | Plays the full clip. Countdown equals clip length. |
+| Over 30 seconds | Seeks to the last 30 seconds. Countdown is 30s. |
 
 Audio always fades in from silence over the first 3 seconds.
 
-## Calendar Integration
+## Calendar integration
 
-Countdown uses **EventKit** (Apple's native calendar framework). It reads events from any calendar account you've added in **System Settings → Internet Accounts**:
+Countdown uses EventKit, Apple's native calendar framework. It reads events from any account added in System Settings, Internet Accounts: iCloud, Google, Microsoft Outlook and Exchange, Yahoo, any CalDAV provider. No OAuth setup: if it shows up in Apple Calendar, Countdown can see it.
 
-- Apple Calendar (iCloud)
-- Google Calendar
-- Microsoft Outlook / Exchange
-- Yahoo
-- Any CalDAV provider
-
-No OAuth setup needed — if it shows up in Apple Calendar, Countdown can see it.
-
-## Project Structure
+## Project structure
 
 ```
 Countdown/
-├── App/
-│   ├── AppController.swift     # Launch-time wiring for services
-│   ├── AppDelegate.swift       # Starts monitoring when the app launches
-│   └── LaunchAtLoginManager.swift # LaunchAgent-based login item support
-├── CountdownApp.swift          # App entry and menu bar scene
-├── Models/
-│   ├── MeetingEvent.swift      # EKEvent wrapper
-│   └── AudioTrack.swift        # Audio clip model
-├── Services/
-│   ├── CalendarService.swift   # EventKit integration
-│   ├── MeetingMonitor.swift    # Meeting trigger logic
-│   ├── AudioManager.swift      # AVAudioPlayer, fade-in, clip storage
-│   └── VideoLinkDetector.swift # Meeting link regex
-└── Views/
-    ├── MenuBarView.swift       # Dropdown UI
-    ├── OverlayWindow.swift     # Multi-monitor NSPanel
-    ├── OverlayView.swift       # Full-screen countdown
-    └── SettingsView.swift      # Preferences window
+  App/
+    AppController.swift          Launch-time wiring for services
+    AppDelegate.swift            Starts monitoring at launch
+    LaunchAtLoginManager.swift   LaunchAgent-based login item
+    StatusItemController.swift   Menu bar status item
+    SettingsWindowController.swift
+    CommonModeTimer.swift        Run-loop-safe countdown ticking
+    CountdownPreferences.swift   Persisted settings
+  CountdownApp.swift             App entry and menu bar scene
+  Models/
+    MeetingEvent.swift           EKEvent wrapper
+    AudioTrack.swift             Audio clip model
+  Services/
+    CalendarService.swift        EventKit integration
+    MeetingMonitor.swift         Meeting trigger logic
+    AudioManager.swift           AVAudioPlayer, fade-in, clip storage
+    VideoLinkDetector.swift      Meeting link detection
+  Views/
+    MenuBarView.swift            Dropdown UI
+    OverlayWindow.swift          Multi-monitor NSPanel
+    OverlayView.swift            Full-screen countdown
+    SettingsView.swift           Preferences window
 scripts/
-├── build-app.sh                # Builds Countdown.app into dist/
-└── install-app.sh              # Installs app bundle into /Applications
+  build-app.sh                   Builds Countdown.app into dist/
+  install-app.sh                 Installs the bundle into Applications
+  make-dmg.sh                    Packages a DMG
+  test.sh                        Runs the swift-testing suite
 ```
 
 ## Credits
 
-- Inspired by [@rtwlz](https://x.com/rtwlz) and the BBC News theme energy
-- Calendar/overlay patterns adapted from [nilBora/meeting-reminder](https://github.com/nilBora/meeting-reminder) (MIT)
+- Inspired by [@rtwlz](https://x.com/rtwlz) and the BBC News theme energy.
+- Calendar and overlay patterns adapted from [nilBora/meeting-reminder](https://github.com/nilBora/meeting-reminder) (MIT).
 
 ## License
 
-MIT — see [LICENSE](LICENSE)
+MIT. See [LICENSE](LICENSE).
