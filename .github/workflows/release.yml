@@ -30,6 +30,9 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      - name: Run tests
+        run: swift test
+
       - name: Derive version
         id: version
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
